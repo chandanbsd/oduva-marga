@@ -84,7 +84,7 @@ From the deployment host, stop Keycloak before running its recovery command. Set
 read -rs RECOVERY_PASSWORD
 export RECOVERY_PASSWORD
 podman compose stop keycloak
-podman compose run --rm --no-deps -e RECOVERY_PASSWORD keycloak \
+podman compose -f compose.yml -f deployment/recovery.compose.yml run --rm --no-deps keycloak \
   bootstrap-admin user --optimized --username recovery-admin --password:env RECOVERY_PASSWORD
 unset RECOVERY_PASSWORD
 podman compose up -d

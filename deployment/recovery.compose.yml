@@ -1,0 +1,4 @@
+services:
+  keycloak:
+    environment:
+      RECOVERY_PASSWORD: ${RECOVERY_PASSWORD:?Set the temporary recovery password}
