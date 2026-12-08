@@ -15,7 +15,7 @@ flowchart LR
     S -->|Requests enrollment| EQ["Enrollment approval queue"]
     P -->|Approves or declines| EQ
     EQ -->|Approval grants access| W["Course workspace"]
-    W -->|Course end date| A["Read-only student archive"]
+    W -->|Professor selects Archive course| A["Read-only student archive"]
 ```
 
 ```mermaid
@@ -57,14 +57,14 @@ flowchart LR
 - [ ] Deployment creates a temporary Keycloak bootstrap administrator and the first named LMS IT administrator. The bootstrap account is removed after the named administrator verifies access. Deployment operators have a documented Keycloak recovery procedure from the host.
 - [ ] Named IT administrators sign in with MFA and manage profiles for students, professors, and other IT administrators from the LMS portal. Profile creation, role assignment, and account activation are controlled by IT administrators.
 - [ ] Professors submit courses with a title, semester, year, start date, and end date. An IT administrator approves or declines each request in the course queue, and the professor can see its status.
-- [ ] Students search the signed-in catalog of approved courses by title, professor, or semester. The catalog exposes course summaries and lets students request enrollment. The course professor approves or declines requests in the enrollment queue, and students can see their status.
+- [ ] Students search the signed-in catalog of approved courses by title, professor, or semester. They can request enrollment from the course summary while the course is unarchived. The course professor approves or declines requests in the enrollment queue, and students can see their status.
 - [ ] Course membership and role govern access to all course pages, files, submissions, grades, and discussions, including when opened through a direct link. Student access to classroom content starts with enrollment approval.
 
 ### Course workspace and calendar
 
 - [ ] Every course has About, Syllabus, Calendar, Assignments, Quizzes, Exams, and Conversations sections. Professors can publish lessons, files, links, and announcements. Enrolled students can read the published material.
 - [ ] Professors can schedule individual class meetings and recurring class meetings, as well as assessment dates and availability windows. Calendar entries link directly to the corresponding lecture, material, or assessment.
-- [ ] A course becomes read-only for students on its end date. Enrolled students keep access to published material, discussions they could access, and their own grades and feedback. Professors can finish grading and publish results after the course ends.
+- [ ] Course start and end dates are informational and appear in the course details. The professor selects **Archive course** to close enrollment and make the course read-only for students. Enrolled students keep access to published material, discussions they could access, and their own grades and feedback. Professors can finish grading and publish results after archiving.
 
 ### Assessments and grading
 
@@ -85,8 +85,11 @@ flowchart LR
 ### Deployment and release
 
 - [ ] One repository contains the app, container definitions, Podman Compose configuration, Keycloak realm setup, and operator documentation. The reference deployment runs on one host and includes the frontend, backend, identity provider, database, and persistent file storage under the institution's control. Classroom use requires no external hosted service. [Podman Compose documentation](https://docs.podman.io/en/latest/markdown/podman-compose.1.html)
-- [ ] The setup documents configuration, HTTPS, administrator bootstrap and recovery, upgrades, and backup and restore of application, identity, and uploaded-file data. Deployment credentials are supplied by the operator. Account and classroom data persist across service restarts.
-- [ ] The code is structured around readable classroom workflows and follows the official documentation for its frameworks. Verification uses build and deployment checks and manual walkthroughs with all three roles. The engineer's testing constraint is **no unit or integration tests**.
+- [ ] Keycloak runs in production mode on a persistent, supported database. Users sign in through OpenID Connect over HTTPS. Keycloak administration and management access is limited to authorized operators and services. The LMS provisions accounts with only the privileges it needs in its application realm. [Keycloak production guidance](https://www.keycloak.org/server/configuration-production) · [Spring Security OpenID Connect login](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/index.html)
+- [ ] Spring Security enforces roles and course membership on the server, including for files, grades, and discussions. Operators can check Spring Boot health and readiness. Access to sensitive management endpoints and diagnostic details is restricted. [Spring Security authorization](https://docs.spring.io/spring-security/reference/servlet/authorization/index.html) · [Spring Boot Actuator](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html)
+- [ ] The deployed React app serves an optimized production build. Components and hooks follow React's documented rules, with type checking and linting as part of verification. [Rules of React](https://react.dev/reference/rules) · [Vite production builds](https://vite.dev/guide/build.html)
+- [ ] The setup documents configuration, HTTPS, administrator bootstrap and recovery, upgrades, and backup and restore of application, identity, and uploaded-file data. Operators supply deployment secrets outside version control. Account and classroom data persist across service restarts.
+- [ ] The code is structured around readable classroom workflows. Verification includes build and deployment checks and manual walkthroughs with all three roles. The engineer's testing constraint is **no unit or integration tests**.
 - [ ] All first-release features and the self-hosted deployment are delivered together. Compatibility-breaking changes are allowed during development before the first release tag. Creating that tag requires the engineer's explicit go-ahead.
 
 ## Arrival decisions
@@ -111,9 +114,9 @@ Choice and true/false questions support immediate feedback. Professors can award
 
 Periodic sync and an explicit Save give students two ways to persist drafts. Submit is a separate action. Expiring attempts and asking professors to review them would add manual handling for routine timeouts and disconnects.
 
-### D6. Keep ended courses accessible as read-only archives
+### D6. Let professors archive courses manually
 
-Students can revisit materials and feedback after the semester. A staff-only archive would end student access at the same time participation closes.
+The professor decides when course participation ends, and enrolled students can revisit materials and feedback afterward. Date-driven archiving would tie student access to informational semester dates. A staff-only archive would also remove access to published materials and feedback.
 
 ### D7. Record a responsive stock shadcn/ui design system at the guidelines level
 
