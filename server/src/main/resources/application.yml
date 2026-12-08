@@ -1,0 +1,50 @@
+spring:
+  mvc:
+    problemdetails:
+      enabled: true
+  application:
+    name: oduva-marga
+  datasource:
+    url: ${LMS_DATABASE_URL}
+    username: ${LMS_DATABASE_USER}
+    password: ${LMS_DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: 12
+  servlet:
+    multipart:
+      max-file-size: 16MB
+      max-request-size: 17MB
+
+server:
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      timeout: 2h
+      cookie:
+        name: __Host-oduvamarga
+        path: /
+        secure: true
+        http-only: true
+        same-site: lax
+
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,db
+
+classroom:
+  public-url: ${LMS_PUBLIC_URL}
+  identity-url: ${LMS_IDENTITY_URL}
+  oidc-secret: ${LMS_OIDC_SECRET}
+  provisioning-secret: ${LMS_PROVISIONING_SECRET}

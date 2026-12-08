@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+config="${MARGA_ENV_FILE:-.env}"
+host="${1:?Usage: deployment/configure hostname /absolute/certificate/directory [https-port] [bind-address]}"
+certs="${2:?Provide a directory containing fullchain.pem and privkey.pem}"
+port="${3:-443}"
+bind="${4:-0.0.0.0}"
+[[ "$host" =~ ^[a-zA-Z0-9.-]+$ && "$port" =~ ^[0-9]{1,5}$ && "$certs" = /* && -f "$certs/fullchain.pem" && -f "$certs/privkey.pem" ]] || {
+    printf '%s\n' 'Provide a hostname, HTTPS port, and an absolute directory with fullchain.pem and privkey.pem.' >&2
+    exit 1
+}
+[[ "$certs" != *$'\n'* && "$certs" != *'$'* && "$certs" != *'"'* && "$bind" =~ ^[0-9.]+$ ]] || {
+    printf '%s\n' 'Use a simple certificate path and an IPv4 bind address.' >&2
+    exit 1
+}
+origin="https://$host"
+[[ "$port" == 443 ]] || origin="$origin:$port"
+umask 077
+set -o noclobber
+cat > "$config" <<CONFIG
+MARGA_HOST=$host
+MARGA_ORIGIN=$origin
+MARGA_BIND_ADDRESS=$bind
+MARGA_HTTPS_PORT=$port
+MARGA_TLS_DIR="$certs"
+LMS_DATABASE_PASSWORD=$(openssl rand -hex 32)
+LMS_DATABASE_ADMIN_PASSWORD=$(openssl rand -hex 32)
+LMS_IDENTITY_DB_PASSWORD=$(openssl rand -hex 32)
+LMS_IDENTITY_DB_ADMIN_PASSWORD=$(openssl rand -hex 32)
+LMS_OIDC_SECRET=$(openssl rand -hex 32)
+LMS_PROVISIONING_SECRET=$(openssl rand -hex 32)
+LMS_BOOTSTRAP_SECRET=$(openssl rand -hex 32)
+CONFIG
+printf 'Created %s with permissions limited to its owner.\n' "$config"

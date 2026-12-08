@@ -1,0 +1,9 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+/var/
+/server/target/
+/web/node_modules/
+/web/dist/
