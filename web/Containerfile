@@ -1,0 +1,10 @@
+FROM docker.io/library/node:24-alpine AS build
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run lint && npm run build
+
+FROM docker.io/library/caddy:2.11.9
+COPY --from=build /build/dist /srv/classroom
+COPY Caddyfile /etc/caddy/Caddyfile

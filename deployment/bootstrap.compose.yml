@@ -1,0 +1,5 @@
+services:
+  keycloak:
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: temporary-bootstrap
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${LMS_BOOTSTRAP_SECRET:?Set LMS_BOOTSTRAP_SECRET during commissioning}

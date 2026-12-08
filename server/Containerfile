@@ -1,0 +1,14 @@
+FROM docker.io/library/eclipse-temurin:25-jdk-noble AS build
+WORKDIR /build
+COPY .mvn .mvn
+COPY mvnw pom.xml ./
+RUN ./mvnw -B -q dependency:go-offline
+COPY src src
+RUN ./mvnw -B -q package
+
+FROM docker.io/library/eclipse-temurin:25-jre-noble
+WORKDIR /app
+COPY --from=build /build/target/classroom-0.1.0-SNAPSHOT.jar classroom.jar
+USER 10001:10001
+EXPOSE 8080 8081
+ENTRYPOINT ["java", "-jar", "/app/classroom.jar"]

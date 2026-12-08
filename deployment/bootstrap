@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PODMAN_COMPOSE_PROVIDER="${PODMAN_COMPOSE_PROVIDER:-podman-compose}"
+config="${MARGA_ENV_FILE:-.env}"
+bootstrap=(podman compose --env-file "$config" -f compose.yml -f deployment/bootstrap.compose.yml)
+stack=(podman compose --env-file "$config" -f compose.yml)
+
+case "${1:-}" in
+    prepare)
+        read -r -p 'First IT administrator email: ' email
+        read -r -p 'First IT administrator full name: ' name
+        read -r -s -p 'First IT administrator temporary password: ' password
+        printf '\n'
+        [[ "$email" == *@* && -n "$name" && "${#password}" -ge 14 && "${#password}" -le 128 ]] || {
+            printf '%s\n' 'Enter an email, name, and temporary password of 14 to 128 characters.' >&2
+            exit 1
+        }
+        "${bootstrap[@]}" up -d --build --force-recreate
+        "${stack[@]}" exec -T app bash -ec \
+            'for i in {1..60}; do if (exec 3<>/dev/tcp/127.0.0.1/8081; printf "GET /actuator/health/readiness HTTP/1.0\r\n\r\n" >&3; read -r status <&3; [[ "$status" == *" 200 "* ]]); then exit; fi; sleep 2; done; exit 1'
+        id=$(printf '%s\n' "$email" "$name" "$password" | "${bootstrap[@]}" exec -T keycloak bash -ec '
+            read -r email
+            read -r name
+            read -r password
+            work=$(mktemp -d)
+            trap "rm -rf -- \"$work\"" EXIT
+            admin() { /opt/keycloak/bin/kcadm.sh "$@" --config "$work/admin.config"; }
+            admin config credentials --server http://127.0.0.1:8080/auth --realm master \
+                --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >&2
+            admin update users/profile -r oduvamarga -f /opt/keycloak/data/classroom-user-profile.json
+            id=$(admin get users -r oduvamarga -q "username=$email" -q exact=true \
+                --fields id --format csv --noquotes)
+            if [[ -z "$id" ]]; then
+                id=$(admin create users -r oduvamarga -s "username=$email" -s "email=$email" \
+                    -s "firstName=$name" -s enabled=false -s emailVerified=true \
+                    -s "groups=[\"/lms-it-administrators\"]" \
+                    -s "requiredActions=[\"UPDATE_PASSWORD\",\"CONFIGURE_TOTP\"]" -i)
+            fi
+            group=$(admin get groups -r oduvamarga -q search=lms-it-administrators --fields id --format csv --noquotes)
+            admin update "users/$id/groups/$group" -r oduvamarga -n
+            admin set-password -r oduvamarga --userid "$id" --new-password "$password" --temporary
+            admin update "users/$id" -r oduvamarga -s enabled=true
+            printf "%s\n" "$id"
+        ' | tail -n 1)
+        unset password
+        [[ "$id" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]
+        "${stack[@]}" exec -T db psql -X -v ON_ERROR_STOP=1 -U classroom -d classroom \
+            -v profile_id="$id" -v email="$email" -v fullname="$name" <<'SQL'
+insert into profiles (id, email, name, role)
+values (:'profile_id'::uuid, lower(:'email'), :'fullname', 'ADMIN')
+on conflict (id) do nothing;
+SQL
+        printf '%s\n' 'Sign in to the classroom as the named administrator, change the password, and configure OTP. Then run deployment/bootstrap finish.'
+        ;;
+    finish)
+        signed_in=$("${stack[@]}" exec -T db psql -XAt -v ON_ERROR_STOP=1 -U classroom -d classroom \
+            -c "select exists(select 1 from profiles where role = 'ADMIN' and enabled and first_login_at is not null)")
+        if [[ "$signed_in" != t ]]; then
+            printf '%s\n' 'A named IT administrator must sign in before the bootstrap account can be removed.' >&2
+            exit 1
+        fi
+        "${bootstrap[@]}" exec -T keycloak bash -ec '
+            work=$(mktemp -d)
+            trap "rm -rf -- \"$work\"" EXIT
+            admin() { /opt/keycloak/bin/kcadm.sh "$@" --config "$work/admin.config"; }
+            admin config credentials --server http://127.0.0.1:8080/auth --realm master \
+                --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"
+            id=$(admin get users -r master -q "username=$KC_BOOTSTRAP_ADMIN_USERNAME" -q exact=true \
+                --fields id --format csv --noquotes)
+            [[ -n "$id" ]]
+            admin delete "users/$id" -r master
+        '
+        "${stack[@]}" up -d --force-recreate
+        umask 077
+        updated=$(mktemp "$config.XXXXXX")
+        trap 'rm -f -- "$updated"' EXIT
+        awk '!/^LMS_BOOTSTRAP_SECRET=/' "$config" > "$updated"
+        mv -f -- "$updated" "$config"
+        trap - EXIT
+        printf '%s\n' 'Temporary bootstrap administrator retired.'
+        ;;
+    *)
+        printf '%s\n' 'Usage: deployment/bootstrap prepare | finish' >&2
+        exit 2
+        ;;
+esac

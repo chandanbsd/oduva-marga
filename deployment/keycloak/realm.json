@@ -1,0 +1,108 @@
+{
+  "realm": "oduvamarga",
+  "displayName": "Oduva Marga",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "passwordPolicy": "length(14) and passwordHistory(3) and notUsername",
+  "eventsEnabled": true,
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+  "browserFlow": "classroom browser",
+  "roles": {
+    "realm": [
+      { "name": "lms-it-administrator", "description": "Requires OTP in the classroom sign-in flow" }
+    ]
+  },
+  "groups": [
+    { "name": "lms-it-administrators", "realmRoles": ["lms-it-administrator"] }
+  ],
+  "clients": [
+    {
+      "clientId": "classroom",
+      "name": "Oduva Marga",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${LMS_OIDC_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["${MARGA_ORIGIN}/login/oauth2/code/keycloak"],
+      "attributes": { "post.logout.redirect.uris": "${MARGA_ORIGIN}/", "pkce.code.challenge.method": "S256" }
+    },
+    {
+      "clientId": "classroom-provisioning",
+      "name": "Classroom account provisioning",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${LMS_PROVISIONING_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["basic", "roles", "kc-admin-api"],
+      "fullScopeAllowed": false
+    }
+  ],
+  "clientScopeMappings": {
+    "realm-management": [
+      { "client": "classroom-provisioning", "roles": ["manage-users"] }
+    ]
+  },
+  "users": [
+    {
+      "username": "service-account-classroom-provisioning",
+      "enabled": true,
+      "serviceAccountClientId": "classroom-provisioning",
+      "clientRoles": { "realm-management": ["manage-users"] }
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "classroom administrator role",
+      "config": { "condUserRole": "lms-it-administrator", "negate": "false" }
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "alias": "classroom browser",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-cookie", "requirement": "ALTERNATIVE", "priority": 10, "userSetupAllowed": false, "authenticatorFlow": false },
+        { "flowAlias": "classroom forms", "requirement": "ALTERNATIVE", "priority": 20, "userSetupAllowed": false, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "classroom forms",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-username-password-form", "requirement": "REQUIRED", "priority": 10, "userSetupAllowed": false, "authenticatorFlow": false },
+        { "flowAlias": "classroom administrator otp", "requirement": "CONDITIONAL", "priority": 20, "userSetupAllowed": false, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "classroom administrator otp",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "conditional-user-role", "authenticatorConfig": "classroom administrator role", "requirement": "REQUIRED", "priority": 10, "userSetupAllowed": false, "authenticatorFlow": false },
+        { "authenticator": "auth-otp-form", "requirement": "REQUIRED", "priority": 20, "userSetupAllowed": true, "authenticatorFlow": false }
+      ]
+    }
+  ]
+}
